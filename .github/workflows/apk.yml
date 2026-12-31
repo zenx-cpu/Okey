@@ -1,0 +1,89 @@
+name: APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Testler
+        run: |
+          set -o pipefail
+          node test/engine.test.js 2>&1 | tee test.log
+          node test/net.test.js 2>&1 | tee -a test.log
+          (node test/net.test.js public 2>&1 | tee -a test.log) || echo "GENEL SUNUCU TESTİ BAŞARISIZ" | tee -a test.log
+      - name: APK derle
+        run: |
+          set -o pipefail
+          gradle --no-daemon assembleRelease assembleDebug 2>&1 | tee build.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build
+          path: |
+            app/build/outputs/apk/**/*.apk
+            *.log
+  device:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: build, path: dl }
+      - run: mkdir -p app/build/outputs/apk && cp -r dl/app/build/outputs/apk/. app/build/outputs/apk/
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emülatörde dene
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: bash test/device.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: device
+          path: |
+            *.png
+            device.log
+  publish:
+    needs: [build, device]
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: all }
+        continue-on-error: true
+      - name: Yayınla
+        run: |
+          mkdir out
+          find all -name '*.log' -exec cp {} out/ \; 
+          find all -name '*.png' -path 'all/device/*' -exec cp {} out/ \;
+          echo "build=${{ needs.build.result }} device=${{ needs.device.result }}" > out/sonuc.txt
+          if [ "${{ needs.build.result }}" = success ]; then
+            cp all/build/app/build/outputs/apk/release/app-release.apk out/Okey.apk
+            gh release create "v${GITHUB_RUN_NUMBER}" out/* --target "$GITHUB_SHA" --latest \
+              --title "Okey 1.0.${GITHUB_RUN_NUMBER}" --notes "Android telefonuna Okey.apk dosyasını indirip kur."
+          else
+            gh release create "hata-${GITHUB_RUN_NUMBER}" out/* --target "$GITHUB_SHA" --prerelease --title "Derleme hatası" --notes "Kayıtlar ekte."
+          fi

@@ -1,0 +1,45 @@
+/* CI: emülatördeki gerçek uygulama oda kurar, bu bilgisayar internet üzerinden misafir olarak katılır. */
+const { execSync } = require('child_process');
+const R = require('../app/src/main/assets/www/js/room.js');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const adb = c => execSync('adb ' + c).toString().trim();
+const shot = n => execSync(`adb exec-out screencap -p > ${n}.png`);
+(async () => {
+  const pid = adb('shell pidof com.zenx.okey');
+  adb(`forward tcp:9222 localabstract:webview_devtools_remote_${pid}`);
+  const pages = await (await fetch('http://127.0.0.1:9222/json')).json();
+  const ws = new WebSocket(pages.find(p => p.type === 'page').webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let id = 0; const waiting = {}, errors = [];
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.id) waiting[m.id](m); else if (m.method === 'Runtime.exceptionThrown') errors.push(JSON.stringify(m.params.exceptionDetails));
+  };
+  const cmd = (method, params) => new Promise(res => { waiting[++id] = res; ws.send(JSON.stringify({ id, method, params })); });
+  const js = async expression => (await cmd('Runtime.evaluate', { expression, returnByValue: true })).result.result.value;
+  const until = async (expr, ms, label) => { const t = Date.now(); for (;;) { const v = await js(expr); if (v) return v; if (Date.now() - t > ms) throw new Error('zaman aşımı: ' + label); await sleep(300); } };
+  const click = sel => js(`document.querySelector('${sel}').click()`);
+  await cmd('Runtime.enable', {});
+  await until(`!!document.querySelector('.cover')`, 30000, 'ana menü');
+  shot('menu');
+  await js(`localStorage.setItem('okey.settings', JSON.stringify({name:'Telefon',sound:true,vibration:true,felt:'green'})); location.reload()`);
+  await sleep(3000);
+  await click('[data-a="create"]'); await click('[data-a="open"]');
+  const code = await until(`document.querySelector('.code') && document.querySelector('.code').textContent`, 10000, 'oda kodu');
+  await until(`document.body.innerText.includes('Çevrimiçi')`, 30000, 'sunucu bağlantısı');
+  let view = null, fail = null;
+  const t0 = Date.now();
+  const guest = new R.Guest({ code, cid: 'ci' + Math.random().toString(36).slice(2), name: 'Bilgisayar' }, { onLobby() {}, onState: v => view = v, onError() {}, onFail: m => fail = m });
+  await until(`document.body.innerText.includes('Bilgisayar')`, 25000, 'misafir katılamadı ' + fail);
+  console.log(`✔ Uygulama ↔ misafir internet üzerinden bağlandı (${Date.now() - t0} ms)`);
+  shot('lobi');
+  await click('[data-a="start"]');
+  const t1 = Date.now();
+  while (!view && Date.now() - t1 < 15000) await sleep(200);
+  if (!view || view.hand.length < 21) throw new Error('misafire taşlar ulaşmadı');
+  console.log('✔ Misafire ' + view.hand.length + ' taş ulaştı');
+  await sleep(1500); shot('oyun');
+  if (errors.length) throw new Error(errors.join('\n'));
+  console.log('CİHAZ TESTİ GEÇTİ');
+  process.exit(0);
+})().catch(e => { console.error(e.message); try { shot('hata'); } catch (x) {} process.exit(1); });

@@ -1,0 +1,32 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.zenx.okey'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.zenx.okey'
+        minSdk 24
+        targetSdk 34
+        versionCode Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
+        versionName '1.0.' + (System.getenv('GITHUB_RUN_NUMBER') ?: '0')
+    }
+
+    // Sabit imza: yeni sürüm eskisinin üzerine kurulabilsin diye depoda tutulur (mağaza anahtarı değildir).
+    signingConfigs {
+        shared {
+            storeFile rootProject.file('keystore/okey.p12')
+            storeType 'pkcs12'
+            storePassword 'okeyokey'
+            keyAlias 'okey'
+            keyPassword 'okeyokey'
+        }
+    }
+    buildTypes {
+        release { signingConfig signingConfigs.shared }
+        debug { signingConfig signingConfigs.shared }
+    }
+    lint { checkReleaseBuilds false }
+}
