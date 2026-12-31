@@ -26,11 +26,14 @@ function applySettings() {
   save('settings', settings);
 }
 function resize() {
-  const iw = window.innerWidth, ih = window.innerHeight;
+  // kamera çentiği: arka plan tüm ekranı kaplar, oyun güvenli alanda kalır
+  let l = 0, r = 0;
+  if (window.Android && window.Android.insets) [l, r] = window.Android.insets().split(',').map(Number);
+  const iw = window.innerWidth - l - r, ih = window.innerHeight;
   W = Math.round(Math.max(780, Math.min(1000, H * iw / ih)));
   scale = Math.min(iw / W, ih / H);
   stage.style.width = W + 'px';
-  stage.style.marginLeft = -W / 2 + 'px';
+  stage.style.marginLeft = -W / 2 + (l - r) / 2 + 'px';
   stage.style.marginTop = -H / 2 + 'px';
   stage.style.transform = `scale(${scale})`;
   render();

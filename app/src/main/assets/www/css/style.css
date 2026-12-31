@@ -102,6 +102,9 @@ h2{font-size:21px;font-weight:800;letter-spacing:.3px}
 .meld .tile{--w:19px}
 .meld.o0{background:rgba(255,210,74,.35)}.meld.o1{background:rgba(120,190,255,.3)}.meld.o2{background:rgba(255,130,160,.3)}.meld.o3{background:rgba(150,255,170,.25)}
 
+/* Masadaki düğme ve rozetlerde canlı bulanıklaştırma kapalı: görünüm aynı, telefon yorulmaz */
+.tbl .glass{-webkit-backdrop-filter:none;backdrop-filter:none}
+
 /* Istaka */
 .rack{position:absolute;top:282px;height:146px;border-radius:14px;padding:5px 8px 0;
   background:linear-gradient(180deg,#b9813f,#8a5524 48%,#a86f33 50%,#7a4a1f);box-shadow:inset 0 2px 0 rgba(255,230,180,.55),0 6px 16px rgba(0,0,0,.5);display:grid;grid-template-rows:68px 68px}
